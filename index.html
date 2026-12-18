@@ -133,7 +133,7 @@ window.__inst=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault()
 <script>
 {
 const API=(window.INVENTARIO_API||"").trim();
-const TIPOS=["Móveis e Utilidades","Equipamentos de Som","Instrumentos Musicais","Informática","Eletrônicos","Eletrodomésticos","Iluminação","Projeção e Vídeo","Climatização","Utensílios de Cozinha","Ferramentas","Decoração","Livros e Materiais","Esporte e Lazer","Veículos","Outros"];
+const TIPOS=["Móveis e Utilidades","Equipamentos Médicos e Hospitalares","Equipamentos de Jardinagem","Livros e Revistas","Equipamentos Eletrônicos","Equipamentos de Segurança","Equipamentos de Manutenção","Eletrodomésticos","Veículos","Máquinas e Equipamentos","Outros","Instrumentos Musicais","Ornamentação","Material de Oficina","Itens Especiais","Equipamentos Vários"];
 const CONDS=["Novo","Seminovo","Usado","Danificado"];
 const BLANK=()=>({fotos:[],nota:[],descricao:"",departamento:"",serie:"",quantidade:"1",tipo:"",marca:"",modelo:"",condicao:"Seminovo",dataAquisicao:"",valorAquisicao:"",valorMercado:"",fixadaParede:false,assegurar:false,local:"",numeroNota:"",fornecedor:"",obs:""});
 
@@ -244,10 +244,9 @@ function vNovo(){
     h+=`<section class="card"><h2>3. Dados do item</h2><p class="sub">Os mesmos campos do sistema de inventário.</p>
     <label for="i_descricao">Descrição *</label><input id="i_descricao" data-f="descricao" value="${esc(d.descricao)}" placeholder="Ex.: Mesa de madeira 1,40 x 1,0 c/ duas gavetas">
     <div class="row"><div><label for="i_departamento">Departamento *</label><input id="i_departamento" data-f="departamento" list="lDep" value="${esc(d.departamento)}" placeholder="Nome do seu departamento" autocapitalize="words"></div>
-    <div><label for="i_tipo">Tipo</label><input id="i_tipo" data-f="tipo" list="lTipo" value="${esc(d.tipo)}" placeholder="Escolha ou digite"></div></div>
+    <div><label for="i_tipo">Tipo</label><select id="i_tipo" data-f="tipo"><option value="">Escolha…</option>${[...TIPOS,...(d.tipo&&!TIPOS.includes(d.tipo)?[d.tipo]:[])].map(x=>`<option${x===d.tipo?" selected":""}>${esc(x)}</option>`).join("")}</select></div></div>
     <p class="note">Escreva o nome do departamento sempre do mesmo jeito. Os nomes já usados aparecem como sugestão ao digitar.</p>
     <datalist id="lDep">${[...new Set(items.map(i=>i.departamento))].filter(Boolean).map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
-    <datalist id="lTipo">${[...new Set([...TIPOS,...items.map(i=>i.tipo)])].filter(Boolean).map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
     <div class="row">${f("serie","Série")}${f("quantidade","Quantidade","text",'inputmode="numeric"')}</div>
     <div class="row">${f("marca","Marca")}${f("modelo","Modelo")}</div>
     <div class="row"><div><label for="i_condicao">Condição</label><select id="i_condicao" data-f="condicao">${CONDS.map(c=>`<option${c===d.condicao?" selected":""}>${c}</option>`).join("")}</select></div>
