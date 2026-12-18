@@ -134,8 +134,10 @@ window.__inst=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault()
 {
 const API=(window.INVENTARIO_API||"").trim();
 const TIPOS=["Móveis e Utilidades","Equipamentos Médicos e Hospitalares","Equipamentos de Jardinagem","Livros e Revistas","Equipamentos Eletrônicos","Equipamentos de Segurança","Equipamentos de Manutenção","Eletrodomésticos","Veículos","Máquinas e Equipamentos","Outros","Instrumentos Musicais","Ornamentação","Material de Oficina","Itens Especiais","Equipamentos Vários"];
-const CONDS=["Novo","Seminovo","Usado","Danificado"];
-const BLANK=()=>({fotos:[],nota:[],descricao:"",departamento:"",serie:"",quantidade:"1",tipo:"",marca:"",modelo:"",condicao:"Seminovo",dataAquisicao:"",valorAquisicao:"",valorMercado:"",fixadaParede:false,assegurar:false,local:"",numeroNota:"",fornecedor:"",obs:""});
+const CONDS=["Novo","Seminovo","Usado","Doado"];
+const DEPTOS=["Anciãos","ASA","Audiovisual","Aventureiros","Cerimonial","Comunicação e Mídia","Coordenador da Novo","Coordenadores da Limpeza","Cozinha","Departamento Esportivo","Desbravadores","Diaconato","Diaconisas","Escola Sabatina","J.A.","Literatura Denominacional / Publicações","Ministério da Criança","Ministério da Mulher","Ministério da Recepção","Ministério da Saúde","Ministério da Terceira Idade","Ministério do Pré-Adolescente e Adolescente","Música","Ornamentação","Patrimônio","Secretaria","Tesouraria"];
+const opts=(lista,v)=>`<option value="">Selecionar</option>`+[...lista,...(v&&!lista.includes(v)?[v]:[])].map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
+const BLANK=()=>({fotos:[],nota:[],descricao:"",departamento:"",serie:"",quantidade:"1",tipo:"",marca:"",modelo:"",condicao:"",dataAquisicao:"",valorAquisicao:"",valorMercado:"",fixadaParede:false,assegurar:false,local:"",numeroNota:"",fornecedor:"",obs:""});
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -156,7 +158,7 @@ let items=[],loaded=false,loading=false,loadErr="",uploading=0,saving=false;
 const local={}; // id do Drive -> imagem local, para mostrar na hora
 try{items=JSON.parse(ls("inv.itens")||"[]")}catch(e){}
 try{const d=JSON.parse(ls("inv.rascunho")||"null");if(d)Object.assign(S,{step:d.step||1,editId:d.editId||null,draft:{...BLANK(),...d.draft}})}catch(e){}
-if(!S.draft.departamento)S.draft.departamento=ls("inv.dep")||"";
+if(!S.draft.departamento&&DEPTOS.includes(ls("inv.dep")))S.draft.departamento=ls("inv.dep");
 const keep=()=>ls("inv.rascunho",JSON.stringify({step:S.step,editId:S.editId,draft:{...S.draft,fotos:S.draft.fotos.filter(p=>!p.up),nota:S.draft.nota.filter(p=>!p.up)}}));
 
 /* ---------- servidor ---------- */
@@ -243,13 +245,11 @@ function vNovo(){
     const f=(k,l,t="text",x="")=>`<div><label for="i_${k}">${l}</label><input id="i_${k}" data-f="${k}" type="${t}" value="${esc(d[k])}" ${x}></div>`;
     h+=`<section class="card"><h2>3. Dados do item</h2><p class="sub">Os mesmos campos do sistema de inventário.</p>
     <label for="i_descricao">Descrição *</label><input id="i_descricao" data-f="descricao" value="${esc(d.descricao)}" placeholder="Ex.: Mesa de madeira 1,40 x 1,0 c/ duas gavetas">
-    <div class="row"><div><label for="i_departamento">Departamento *</label><input id="i_departamento" data-f="departamento" list="lDep" value="${esc(d.departamento)}" placeholder="Nome do seu departamento" autocapitalize="words"></div>
-    <div><label for="i_tipo">Tipo</label><select id="i_tipo" data-f="tipo"><option value="">Escolha…</option>${[...TIPOS,...(d.tipo&&!TIPOS.includes(d.tipo)?[d.tipo]:[])].map(x=>`<option${x===d.tipo?" selected":""}>${esc(x)}</option>`).join("")}</select></div></div>
-    <p class="note">Escreva o nome do departamento sempre do mesmo jeito. Os nomes já usados aparecem como sugestão ao digitar.</p>
-    <datalist id="lDep">${[...new Set(items.map(i=>i.departamento))].filter(Boolean).map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="row"><div><label for="i_departamento">Departamento *</label><select id="i_departamento" data-f="departamento">${opts(DEPTOS,d.departamento)}</select></div>
+    <div><label for="i_tipo">Tipo</label><select id="i_tipo" data-f="tipo">${opts(TIPOS,d.tipo)}</select></div></div>
     <div class="row">${f("serie","Série")}${f("quantidade","Quantidade","text",'inputmode="numeric"')}</div>
     <div class="row">${f("marca","Marca")}${f("modelo","Modelo")}</div>
-    <div class="row"><div><label for="i_condicao">Condição</label><select id="i_condicao" data-f="condicao">${CONDS.map(c=>`<option${c===d.condicao?" selected":""}>${c}</option>`).join("")}</select></div>
+    <div class="row"><div><label for="i_condicao">Condição</label><select id="i_condicao" data-f="condicao">${opts(CONDS,d.condicao)}</select></div>
     ${f("dataAquisicao","Data de aquisição","date")}</div>
     <div class="row3">${f("valorAquisicao","Valor de aquisição","text",'inputmode="decimal" placeholder="0,00"')}${f("valorMercado","Valor de mercado","text",'inputmode="decimal" placeholder="0,00"')}
     <div><label for="vu">Valor unitário</label><input id="vu" readonly value="${brl(unit(d))}" tabindex="-1"></div></div>
