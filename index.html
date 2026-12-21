@@ -27,6 +27,7 @@ header p{margin:2px 0 10px;font-size:14px;opacity:.85}
 nav{display:flex;gap:4px}
 nav button{flex:1;background:transparent;border:0;color:#fff;opacity:.75;font:inherit;font-weight:700;padding:12px 8px;border-bottom:3px solid transparent;cursor:pointer;min-height:44px}
 nav button.on{opacity:1;border-color:var(--acc)}
+nav button{white-space:nowrap;padding-left:4px;padding-right:4px}
 main{max-width:760px;margin:auto;padding:16px 16px 8px}
 footer{max-width:760px;margin:auto;padding:12px 16px calc(110px + env(safe-area-inset-bottom));text-align:center;font-size:13px;color:var(--mute);line-height:1.7}
 footer b{color:var(--ink)}
@@ -106,6 +107,21 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .inst svg{width:18px;height:18px;vertical-align:-3px;color:var(--blue)}
 .inst .x{flex:none;align-self:flex-start;background:transparent;border:0;color:var(--mute);font-size:22px;line-height:1;width:36px;height:36px;cursor:pointer;border-radius:8px}
 .inst button.b{min-height:40px;padding:8px 14px;flex:none}
+.tag.red{background:color-mix(in srgb,var(--red) 16%,var(--card));color:light-dark(#b42318,#ff9b9b)}
+.tag.yel{background:color-mix(in srgb,var(--acc) 22%,var(--card));color:light-dark(#8a5a00,#ffd27a)}
+.tag.gry{background:var(--line);color:var(--mute)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block}
+.urg{display:grid;gap:8px;margin-top:4px}
+.urg button,.seg button,.chips button{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);cursor:pointer}
+.urg button{display:flex;align-items:center;gap:12px;text-align:left;border-radius:12px;padding:10px 12px;min-height:56px;font-weight:800}
+.urg button small{display:block;color:var(--mute);font-size:13px;font-weight:600}
+.urg button.on,.seg button.on,.chips button.on{border-color:var(--blue);background:var(--blue2)}
+.seg{display:flex;gap:6px;margin:4px 0}
+.seg button{flex:1;font-weight:800;font-size:14px;border-radius:10px;min-height:46px;padding:4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips button{border-radius:20px;padding:6px 14px;min-height:40px;font-size:14px;font-weight:700}
+.chefe{display:inline-block;font-size:12px;font-weight:800;padding:3px 10px;border-radius:20px;background:var(--acc);color:#14213a;margin-bottom:10px}
+.solu{border-left:4px solid var(--green)}
 </style>
 <script>
 // Guarda o pedido de instalação do Chrome/Android (chega antes do resto da página carregar).
@@ -116,7 +132,7 @@ window.__inst=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault()
 <header><div class="in">
   <h1>Inventário da igreja</h1>
   <p>Igreja Adventista do Sudoeste · cadastro de patrimônio por departamento</p>
-  <nav id="nav"><button id="tNovo" class="on">Novo item</button><button id="tLista">Itens cadastrados</button></nav>
+  <nav id="nav"><button id="tNovo" class="on">Novo item</button><button id="tLista">Itens</button><button id="tProb">Problemas</button></nav>
 </div></header>
 <div class="inst hide" id="inst" role="region" aria-label="Instalar o aplicativo"><div class="in">
   <img src="icon-192.png" alt="">
@@ -134,6 +150,10 @@ window.__inst=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault()
 <input type="file" id="fGal" accept="image/*" multiple class="hide">
 <input type="file" id="fNota" accept="image/*" capture="environment" class="hide">
 <input type="file" id="fNotaGal" accept="image/*,application/pdf" multiple class="hide">
+<input type="file" id="fProb" accept="image/*" capture="environment" class="hide">
+<input type="file" id="fProbGal" accept="image/*" multiple class="hide">
+<input type="file" id="fRes" accept="image/*" capture="environment" class="hide">
+<input type="file" id="fResGal" accept="image/*" multiple class="hide">
 <dialog id="dlg"><h2 id="dlgT"></h2><p id="dlgP" class="sub"></p><div style="display:flex;gap:10px"><button class="b sec full" id="dlgN">Cancelar</button><button class="b red full" id="dlgY">Excluir</button></div></dialog>
 
 <script src="config.js"></script>
@@ -163,8 +183,16 @@ const IDOC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 let S={view:"novo",step:1,draft:BLANK(),editId:null,openId:null,q:"",fd:ls("inv.fd")||""};
 let codigo=ls("inv.codigo")||"",nome=ls("inv.nome")||"";
 let items=[],loaded=false,loading=false,loadErr="",uploading=0,saving=false;
+let probs=[],chefe=ls("inv.chefe")==="1";
+const URG=[["Pode esperar","Estético ou sem pressa","var(--green)","ok"],["Precisa de atenção","Atrapalha o uso","var(--acc)","yel"],["Urgente","Risco à segurança, vazamento, elétrica ou impede o culto","var(--red)","red"]];
+const SIT=["Aberto","Em andamento","Resolvido"];
+const PBLANK=()=>({fotos:[],descricao:"",onde:"",departamento:DEPTOS.includes(ls("inv.dep"))?ls("inv.dep"):"",urgencia:""});
+S.pd=PBLANK();S.rd={fotos:[],situacao:"",resolucao:""};S.pf="pend";S.pdep="";
 const local={}; // id do Drive -> imagem local, para mostrar na hora
 try{items=JSON.parse(ls("inv.itens")||"[]")}catch(e){}
+try{probs=JSON.parse(ls("inv.probs")||"[]")}catch(e){}
+try{const p=JSON.parse(ls("inv.probRasc")||"null");if(p)S.pd={...PBLANK(),...p}}catch(e){}
+const keepP=()=>ls("inv.probRasc",JSON.stringify({...S.pd,fotos:S.pd.fotos.filter(p=>!p.up)}));
 try{const d=JSON.parse(ls("inv.rascunho")||"null");if(d)Object.assign(S,{step:d.step||1,editId:d.editId||null,draft:{...BLANK(),...d.draft}})}catch(e){}
 if(!S.draft.departamento&&DEPTOS.includes(ls("inv.dep")))S.draft.departamento=ls("inv.dep");
 const keep=()=>ls("inv.rascunho",JSON.stringify({step:S.step,editId:S.editId,draft:{...S.draft,fotos:S.draft.fotos.filter(p=>!p.up),nota:S.draft.nota.filter(p=>!p.up)}}));
@@ -180,7 +208,7 @@ async function api(acao,dados={}){
 }
 async function carregar(){
   if(loading)return;loading=true;if(S.view!=="novo")render();
-  try{const j=await api("listar");items=j.itens;loaded=true;loadErr="";ls("inv.itens",JSON.stringify(items))}
+  try{const j=await api("listar");items=j.itens;probs=j.problemas||[];chefe=!!j.chefe;loaded=true;loadErr="";ls("inv.itens",JSON.stringify(items));ls("inv.probs",JSON.stringify(probs));ls("inv.chefe",chefe?"1":"0")}
   catch(e){loadErr=e.message;if(/código/i.test(e.message)){codigo="";ls("inv.codigo",null)}}
   loading=false;render();
 }
@@ -196,22 +224,25 @@ async function shrink(file){
   }catch(e){return file}
 }
 const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=no;r.readAsDataURL(blob)});
-async function addFiles(list,key){
+const scope=sc=>sc==="p"?S.pd:sc==="r"?S.rd:S.draft;
+const keepSc=sc=>sc==="p"?keepP():sc==="d"?keep():0;
+async function addFiles(list,key,sc="d"){
   for(const f of list){
     const tmp={id:"",up:1,src:URL.createObjectURL(f)};
-    S.draft[key].push(tmp);uploading++;render();
+    const o=scope(sc);o[key].push(tmp);uploading++;render();
     try{
       const b=await shrink(f);const pdf=f.type==="application/pdf";
-      const j=await api("foto",{base64:await b64(b),tipo:pdf?"application/pdf":"image/jpeg",nome:(key==="nota"?"nota":"foto")+(pdf?".pdf":".jpg")});
-      tmp.id=j.id;tmp.up=0;local[j.id]=tmp.src;delete tmp.src;keep();
-    }catch(e){S.draft[key]=S.draft[key].filter(x=>x!==tmp);toast("Falha ao enviar a foto: "+e.message)}
+      const j=await api("foto",{base64:await b64(b),tipo:pdf?"application/pdf":"image/jpeg",nome:(key==="nota"?"nota":sc==="p"?"problema":sc==="r"?"solucao":"foto")+(pdf?".pdf":".jpg")});
+      tmp.id=j.id;tmp.up=0;local[j.id]=tmp.src;delete tmp.src;keepSc(sc);
+    }catch(e){o[key]=o[key].filter(x=>x!==tmp);toast("Falha ao enviar a foto: "+e.message)}
     uploading--;render();
   }
 }
-["fFoto","fGal"].forEach(i=>$(i).addEventListener("change",e=>{addFiles([...e.target.files],"fotos");e.target.value=""}));
-["fNota","fNotaGal"].forEach(i=>$(i).addEventListener("change",e=>{addFiles([...e.target.files],"nota");e.target.value=""}));
+const onFiles=(ids,key,sc)=>ids.forEach(i=>$(i).addEventListener("change",e=>{addFiles([...e.target.files],key,sc);e.target.value=""}));
+onFiles(["fFoto","fGal"],"fotos","d");onFiles(["fNota","fNotaGal"],"nota","d");
+onFiles(["fProb","fProbGal"],"fotos","p");onFiles(["fRes","fResGal"],"fotos","r");
 const src=p=>p.src||local[p.id]||thumb(p.id,300);
-const thumbs=(arr,key)=>arr.length?`<div class="thumbs">${arr.map((p,i)=>`<div class="th${p.up?" up":""}"><img src="${esc(src(p))}" alt=""><button data-rm="${key}:${i}" aria-label="Remover">×</button></div>`).join("")}</div>`:"";
+const thumbs=(arr,key,sc="d")=>arr.length?`<div class="thumbs">${arr.map((p,i)=>`<div class="th${p.up?" up":""}"><img src="${esc(src(p))}" alt=""><button data-rm="${sc}:${key}:${i}" aria-label="Remover">×</button></div>`).join("")}</div>`:"";
 
 /* ---------- salvar ---------- */
 function readForm(){document.querySelectorAll("[data-f]").forEach(e=>S.draft[e.dataset.f]=e.type==="checkbox"?e.checked:e.value)}
@@ -304,20 +335,110 @@ function vItem(){
   <div class="tools"><button class="b" id="edit">Editar</button>${/^https:\/\/drive\.google\.com\//.test(i.pasta||"")?`<a class="b" href="${esc(i.pasta)}" target="_blank" rel="noopener">Fotos no Drive</a>`:""}<button class="b ghost" id="del" style="color:var(--red)">Excluir</button></div>`;
 }
 
+/* ---------- problemas ---------- */
+const urgInfo=u=>URG.find(x=>x[0]===u)||URG[1];
+const sitTag=s=>s==="Resolvido"?"ok":s==="Em andamento"?"yel":"red";
+const pend=p=>p.situacao!=="Resolvido";
+const haDias=d=>{if(!d)return"";const n=Math.floor((Date.now()-new Date(d).getTime())/864e5);return n<=0?"hoje":n===1?"ontem":`há ${n} dias`};
+const nPend=()=>probs.filter(pend).length;
+function probFiltrados(){
+  const urgN=p=>URG.findIndex(x=>x[0]===p.urgencia);
+  return probs.filter(p=>(S.pf==="todos"||(S.pf==="pend"?pend(p):!pend(p)))&&(!S.pdep||p.departamento===S.pdep))
+    .sort((a,b)=>pend(a)!==pend(b)?(pend(a)?-1:1):pend(a)?(urgN(b)-urgN(a))||String(a.criadoEm).localeCompare(String(b.criadoEm)):String(b.resolvidoEm||b.criadoEm).localeCompare(String(a.resolvidoEm||a.criadoEm)));
+}
+function vProb(){
+  const L=probFiltrados(),P=probs.filter(pend),deps=[...new Set(probs.map(p=>p.departamento))].sort();
+  return `${chefe?'<span class="chefe">Diretor de Patrimônio</span>':""}
+  ${loadErr?`<p class="msg err">${esc(loadErr)} Mostrando a última lista salva neste celular.</p>`:""}
+  <div class="sum"><div><b>${P.length}</b><span>pendentes</span></div><div><b style="color:var(--red)">${P.filter(p=>p.urgencia==="Urgente").length}</b><span>urgentes</span></div><div><b>${probs.length-P.length}</b><span>resolvidos</span></div></div>
+  <div class="chips" role="group" aria-label="Filtrar">${[["pend","Pendentes"],["res","Resolvidos"],["todos","Todos"]].map(([k,l])=>`<button data-pf="${k}" class="${S.pf===k?"on":""}" aria-pressed="${S.pf===k}">${l}</button>`).join("")}</div>
+  <div class="tools"><select id="pdep" aria-label="Ministério"><option value="">Todos os ministérios</option>${deps.map(x=>`<option${x===S.pdep?" selected":""}>${esc(x)}</option>`).join("")}</select>
+  <button class="b ghost" id="reload" ${loading?"disabled":""}>${loading?'<span class="spin"></span> Atualizando':"Atualizar"}</button></div>
+  ${L.length?L.map(p=>{const u=urgInfo(p.urgencia);return `<button class="item" data-prob="${esc(p.id)}">${p.fotos?.[0]?`<img src="${esc(local[p.fotos[0]]||thumb(p.fotos[0],200))}" alt="" loading="lazy">`:'<div class="ph"></div>'}
+   <span class="t"><b>${esc(p.descricao)}</b><small>${esc(p.onde)} · ${esc(p.departamento)} · ${haDias(p.criadoEm)}</small><br><span class="tag ${sitTag(p.situacao)}">${esc(p.situacao)}</span>${pend(p)?` <span class="tag ${u[3]}">${esc(u[0])}</span>`:""}</span></button>`}).join("")
+   :`<div class="empty">${loading&&!probs.length?"Carregando…":probs.length?"Nenhum problema com esse filtro.":"Nenhum problema avisado. 🙌"}</div>`}`;
+}
+function vProbNovo(){
+  const d=S.pd;
+  return `<p><a href="#" id="pVoltar">← Voltar aos problemas</a></p>
+  <section class="card"><h2>Avisar um problema</h2><p class="sub">Qualquer coisa: um objeto, a estrutura do prédio, a parte elétrica, vazamentos… O Diretor de Patrimônio acompanha pelo app.</p>
+  <label class="shoot" for="fProb">${ICAM}Fotografar o problema<small>${d.fotos.length?d.fotos.length+" foto(s) — toque para mais uma":"abre a câmera do celular"}</small></label>
+  <p class="note" style="text-align:center"><a href="#" id="galProb">ou escolher da galeria</a></p>${thumbs(d.fotos,"fotos","p")}
+  <label for="p_desc">O que aconteceu? *</label><textarea id="p_desc" data-p="descricao" placeholder="Ex.: Ar-condicionado pingando água em cima do tablado">${esc(d.descricao)}</textarea>
+  <label for="p_onde">Onde? *</label><input id="p_onde" data-p="onde" value="${esc(d.onde)}" placeholder="Ex.: Salão principal, perto do púlpito">
+  <label for="p_dep">Ministério *</label><select id="p_dep" data-p="departamento">${opts(DEPTOS,d.departamento)}</select>
+  <label id="lUrg">Urgência *</label><div class="urg" role="radiogroup" aria-labelledby="lUrg">${URG.map(([n,s,c])=>`<button type="button" role="radio" aria-checked="${d.urgencia===n}" data-urg="${n}" class="${d.urgencia===n?"on":""}"><span class="dot" style="background:${c}"></span><span>${n}<small>${s}</small></span></button>`).join("")}</div>
+  </section>`;
+}
+function vProbItem(){
+  const p=probs.find(x=>x.id===S.openId);if(!p)return `<p><a href="#" id="pVoltar">← Voltar aos problemas</a></p><div class="empty">Problema não encontrado.</div>`;
+  const u=urgInfo(p.urgencia),pics=p.fotos||[],rp=p.fotosResolucao||[];
+  const fld=(k,v)=>`<div class="fld"><div class="t"><div class="k">${k}</div><div class="v">${esc(v)||"—"}</div></div></div>`;
+  let h=`<p><a href="#" id="pVoltar">← Voltar aos problemas</a></p>
+  ${pics.length?`<div class="gal">${pics.map(id=>`<img src="${esc(local[id]||thumb(id,1200))}" alt="Foto do problema">`).join("")}</div><p class="note">${pics.length} foto(s)${pics.length>1?" · deslize para ver":""}</p>`:""}
+  <section class="card"><h2>Nº ${esc(p.numero)} · ${esc(p.descricao)}</h2>
+  <p><span class="tag ${sitTag(p.situacao)}">${esc(p.situacao)}</span> <span class="tag ${u[3]}">${esc(u[0])}</span></p>
+  ${fld("Onde",p.onde)}${fld("Ministério",p.departamento)}${fld("Avisado por",`${p.criadoPor||"—"} · ${dmy(p.criadoEm)} (${haDias(p.criadoEm)})`)}</section>`;
+  if(p.resolucao||rp.length||p.situacao==="Resolvido")h+=`<section class="card solu"><h2>${p.situacao==="Resolvido"?"Solução":"Andamento"}</h2>
+    ${p.resolucao?`<p style="margin:0 0 8px;white-space:pre-wrap">${esc(p.resolucao)}</p>`:""}
+    ${rp.length?`<div class="thumbs">${rp.map(id=>`<a class="th" href="${esc(view(id))}" target="_blank" rel="noopener"><img src="${esc(local[id]||thumb(id,300))}" alt="Foto da solução"></a>`).join("")}</div>`:""}
+    <p class="note">${p.situacao==="Resolvido"&&p.resolvidoEm?"Resolvido em "+dmy(p.resolvidoEm):""}${p.atualizadoPor?" · por "+esc(p.atualizadoPor):""}</p></section>`;
+  if(chefe){
+    const r=S.rd;
+    h+=`<section class="card"><h2>Atualizar situação</h2><p class="sub">Só você, como Diretor de Patrimônio, vê esta parte.</p>
+    <div class="seg" role="radiogroup" aria-label="Situação">${SIT.map(s=>`<button type="button" role="radio" aria-checked="${r.situacao===s}" data-sit="${s}" class="${r.situacao===s?"on":""}">${s}</button>`).join("")}</div>
+    <label for="r_txt">O que foi feito</label><textarea id="r_txt" data-r="resolucao" placeholder="Ex.: Técnico trocou a mangueira do dreno em 20/12">${esc(r.resolucao)}</textarea>
+    <label class="shoot" for="fRes" style="min-height:90px;padding:14px">${ICAM}Foto de como ficou<small>opcional</small></label>
+    <p class="note" style="text-align:center"><a href="#" id="galRes">ou escolher da galeria</a></p>${thumbs(r.fotos,"fotos","r")}
+    <p style="margin-top:14px"><button class="b full" id="rSave" ${saving||uploading?"disabled":""}>${saving?'<span class="spin"></span> Salvando':uploading?"Enviando foto…":"Salvar situação"}</button></p></section>
+    <div class="tools">${/^https:\/\/drive\.google\.com\//.test(p.pasta||"")?`<a class="b" href="${esc(p.pasta)}" target="_blank" rel="noopener">Fotos no Drive</a>`:""}<button class="b ghost" id="pDel" style="color:var(--red)">Excluir aviso</button></div>`;
+  }else h+=`<p class="note" style="text-align:center">Só o Diretor de Patrimônio muda a situação deste problema.</p>`;
+  return h;
+}
+async function salvarProb(){
+  const d=S.pd;
+  if(!d.descricao.trim()||!d.onde.trim()||!d.departamento){toast("Preencha o que aconteceu, onde e o ministério");return}
+  if(!d.urgencia){toast("Escolha a urgência");return}
+  if(uploading){toast("Aguarde o envio das fotos");return}
+  saving=true;render();
+  try{
+    const j=await api("salvarProblema",{problema:{...d,fotos:d.fotos.map(p=>p.id),criadoPor:nome}});
+    probs.push(j.problema);ls("inv.probs",JSON.stringify(probs));ls("inv.dep",d.departamento);
+    S.pd=PBLANK();ls("inv.probRasc",null);saving=false;toast(`Aviso nº ${j.problema.numero} enviado`);go("prob",{pf:"pend"});
+  }catch(e){saving=false;render();toast("Não foi possível enviar: "+e.message)}
+}
+async function salvarSit(){
+  const r=S.rd;if(!r.situacao){toast("Escolha a situação");return}
+  saving=true;render();
+  try{
+    const j=await api("atualizarProblema",{id:S.openId,situacao:r.situacao,resolucao:r.resolucao,fotosResolucao:r.fotos.map(p=>p.id),nome});
+    const i=probs.findIndex(x=>x.id===S.openId);probs[i]=j.problema;ls("inv.probs",JSON.stringify(probs));
+    saving=false;abrirProb(S.openId);toast("Situação salva")
+  }catch(e){saving=false;render();toast("Não foi possível salvar: "+e.message)}
+}
+function abrirProb(id){const p=probs.find(x=>x.id===id);S.rd={situacao:p?.situacao||"",resolucao:p?.resolucao||"",fotos:(p?.fotosResolucao||[]).map(id=>({id}))};go("probItem",{openId:id})}
+
 function render(){
   const ok=API&&codigo;
   $("nav").classList.toggle("hide",!ok);
-  for(const[id,v]of[["tNovo","novo"],["tLista","lista"]])$(id).classList.toggle("on",S.view===v||(v==="lista"&&S.view==="item"));
-  $("tLista").textContent=`Itens cadastrados${items.length?` (${items.length})`:""}`;
+  const tab=S.view==="item"?"lista":S.view.startsWith("prob")?"prob":S.view;
+  for(const[id,v]of[["tNovo","novo"],["tLista","lista"],["tProb","prob"]])$(id).classList.toggle("on",tab===v);
+  $("tLista").textContent=`Itens${items.length?` (${items.length})`:""}`;
+  $("tProb").textContent=`Problemas${nPend()?` (${nPend()})`:""}`;
   if(S.view==="novo"&&S.step===3&&document.querySelector("[data-f]"))readForm();
-  $("app").innerHTML=!ok?vEntrar():S.view==="novo"?vNovo():S.view==="lista"?vLista():vItem();
-  $("bar").classList.toggle("hide",!ok||S.view!=="novo");
-  if(ok&&S.view==="novo")$("barIn").innerHTML=bNovo();
+  const V={novo:vNovo,lista:vLista,item:vItem,prob:vProb,probNovo:vProbNovo,probItem:vProbItem};
+  $("app").innerHTML=!ok?vEntrar():(V[S.view]||vNovo)();
+  const bar=ok&&["novo","prob","probNovo"].includes(S.view);
+  $("bar").classList.toggle("hide",!bar);
+  if(bar)$("barIn").innerHTML=S.view==="novo"?bNovo():S.view==="prob"?`<button class="b full" id="pNovo">+ Avisar um problema</button>`
+    :`<button class="b full" id="pEnviar" ${saving||uploading?"disabled":""}>${saving?'<span class="spin"></span> Enviando':uploading?"Enviando fotos…":"Enviar aviso"}</button>`;
 }
+let dlgModo="item";
 const go=(v,extra={})=>{if(S.view==="novo"&&S.step===3)readForm();Object.assign(S,{view:v},extra);keep();render();scrollTo(0,0)};
 
 $("tNovo").onclick=()=>go("novo");
 $("tLista").onclick=()=>{go("lista");carregar()};
+$("tProb").onclick=()=>{go("prob");carregar()};
 document.addEventListener("submit",async e=>{
   if(e.target.id!=="fEntrar")return;e.preventDefault();
   nome=$("eNome").value.trim();codigo=$("eCod").value.trim();ls("inv.nome",nome);
@@ -328,8 +449,20 @@ document.addEventListener("submit",async e=>{
 document.addEventListener("click",async e=>{
   const t=e.target.closest("button,a");if(!t)return;
   const id=t.id;
-  if(t.dataset.rm){const[k,i]=t.dataset.rm.split(":");const[p]=S.draft[k].splice(+i,1);if(p?.id&&!S.editId)api("apagarFoto",{id:p.id}).catch(()=>{});keep();render();return}
+  if(t.dataset.rm){const[sc,k,i]=t.dataset.rm.split(":");const[p]=scope(sc)[k].splice(+i,1);
+    const salvo=sc==="d"?!!S.editId:sc==="r"?(probs.find(x=>x.id===S.openId)?.fotosResolucao||[]).includes(p?.id):false;
+    if(p?.id&&!salvo)api("apagarFoto",{id:p.id}).catch(()=>{});keepSc(sc);render();return}
   if(t.dataset.open){go("item",{openId:t.dataset.open});return}
+  if(t.dataset.prob){abrirProb(t.dataset.prob);return}
+  if(t.dataset.pf){S.pf=t.dataset.pf;render();return}
+  if(t.dataset.urg){S.pd.urgencia=t.dataset.urg;keepP();render();return}
+  if(t.dataset.sit){S.rd.situacao=t.dataset.sit;render();return}
+  if(id==="pNovo"){go("probNovo");return}
+  if(id==="pVoltar"){e.preventDefault();go("prob");return}
+  if(id==="pEnviar"){salvarProb();return}
+  if(id==="rSave"){salvarSit();return}
+  if(id==="galProb"||id==="galRes"){e.preventDefault();$(id==="galProb"?"fProbGal":"fResGal").click();return}
+  if(id==="pDel"){const p=probs.find(x=>x.id===S.openId);dlgModo="prob";$("dlgT").textContent="Excluir este aviso?";$("dlgP").textContent=`Nº ${p.numero} · ${p.descricao}. A linha sai da planilha e as fotos vão para a lixeira do Drive. Para problemas resolvidos, prefira marcar "Resolvido".`;$("dlg").showModal();return}
   if(t.dataset.cp){try{await navigator.clipboard.writeText(t.dataset.cp);t.textContent="Copiado";setTimeout(()=>t.textContent="Copiar",1500)}catch(_){toast("Não foi possível copiar")}return}
   if(id==="galFoto"||id==="galNota"){e.preventDefault();$(id==="galFoto"?"fGal":"fNotaGal").click();return}
   if(id==="cancelEd"){e.preventDefault();S.editId=null;S.step=1;S.draft={...BLANK(),departamento:ls("inv.dep")||""};keep();render();return}
@@ -341,18 +474,23 @@ document.addEventListener("click",async e=>{
   if(id==="edit"){const i=items.find(x=>x.id===S.openId);const d=BLANK();for(const k in d)if(i[k]!=null)d[k]=i[k];
     d.fotos=(i.fotos||[]).map(id=>({id}));d.nota=(i.nota||[]).map(id=>({id}));d.quantidade=String(i.quantidade??1);d.valorAquisicao=brl(i.valorAquisicao);d.valorMercado=brl(i.valorMercado);d.dataAquisicao=String(i.dataAquisicao||"").slice(0,10);
     go("novo",{draft:d,editId:i.id,step:3});return}
-  if(id==="del"){const i=items.find(x=>x.id===S.openId);$("dlgT").textContent="Excluir item?";$("dlgP").textContent=`Nº ${i.numero} · ${i.descricao}. A linha sai da planilha e a pasta de fotos vai para a lixeira do Drive.`;$("dlg").showModal();return}
+  if(id==="del"){const i=items.find(x=>x.id===S.openId);dlgModo="item";$("dlgT").textContent="Excluir item?";$("dlgP").textContent=`Nº ${i.numero} · ${i.descricao}. A linha sai da planilha e a pasta de fotos vai para a lixeira do Drive.`;$("dlg").showModal();return}
   if(id==="dlgN"){$("dlg").close();return}
+  if(id==="dlgY"&&dlgModo==="prob"){$("dlg").close();try{await api("excluirProblema",{id:S.openId});probs=probs.filter(x=>x.id!==S.openId);ls("inv.probs",JSON.stringify(probs));toast("Aviso excluído");go("prob")}catch(err){toast("Não foi possível excluir: "+err.message)}return}
   if(id==="dlgY"){$("dlg").close();const i=items.find(x=>x.id===S.openId);try{await api("excluir",{id:i.id});items=items.filter(x=>x.id!==i.id);ls("inv.itens",JSON.stringify(items));toast("Item excluído");go("lista")}catch(err){toast("Não foi possível excluir: "+err.message)}return}
   if(id==="xls"){exportXls();return}
 });
 document.addEventListener("input",e=>{
   if(e.target.id==="q"){S.q=e.target.value;const p=e.target.selectionStart;render();const q=$("q");q.focus();q.setSelectionRange(p,p);return}
+  if(e.target.dataset.p){S.pd[e.target.dataset.p]=e.target.value;keepP();return}
+  if(e.target.dataset.r){S.rd[e.target.dataset.r]=e.target.value;return}
   if(e.target.dataset.f){S.draft[e.target.dataset.f]=e.target.type==="checkbox"?e.target.checked:e.target.value;keep();if(["valorAquisicao","quantidade"].includes(e.target.dataset.f))$("vu").value=brl(unit(S.draft))}
 });
 document.addEventListener("change",async e=>{
   if(e.target.dataset.f){S.draft[e.target.dataset.f]=e.target.type==="checkbox"?e.target.checked:e.target.value;keep()}
   if(e.target.id==="fd"){S.fd=e.target.value;ls("inv.fd",S.fd);render()}
+  if(e.target.dataset.p){S.pd[e.target.dataset.p]=e.target.value;keepP()}
+  if(e.target.id==="pdep"){S.pdep=e.target.value;render()}
   if(e.target.id==="lanc"){const v=e.target.checked,i=items.find(x=>x.id===S.openId);try{await api("lancado",{id:S.openId,valor:v});i.lancado=v;ls("inv.itens",JSON.stringify(items));toast(v?"Marcado como lançado":"Marcado como a lançar")}catch(err){e.target.checked=!v;toast("Não foi possível salvar: "+err.message)}}
 });
 
