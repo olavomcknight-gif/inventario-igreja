@@ -4,15 +4,19 @@
  * Como instalar (resumo; o passo a passo completo está em PASSO-A-PASSO.md):
  * 1. Crie uma Planilha Google nova.
  * 2. Menu Extensões > Apps Script. Apague o que estiver lá e cole este arquivo inteiro.
- * 3. Troque o CODIGO_ACESSO abaixo por uma senha que você vai passar aos líderes.
+ * 3. Troque o CODIGO_ACESSO abaixo por uma senha que você vai passar aos líderes,
+ *    e o CODIGO_CHEFE pela senha do Diretor de Patrimônio (só ele muda a situação dos problemas).
  * 4. Implantar > Nova implantação > tipo "App da Web".
  *    Executar como: Eu. Quem pode acessar: Qualquer pessoa.
  * 5. Copie a URL do app da Web (termina em /exec).
  */
 
-const CODIGO_ACESSO = 'TROQUE-ESTE-CODIGO';
+const CODIGO_ACESSO = 'TROQUE-ESTE-CODIGO';        // código dos líderes
+const CODIGO_CHEFE = 'TROQUE-CODIGO-DO-DIRETOR';   // código do Diretor de Patrimônio (também cadastra itens)
 const NOME_PASTA = 'Inventário da igreja - Fotos';
+const NOME_PASTA_PROB = 'Inventário da igreja - Problemas';
 const ABA = 'Itens';
+const ABA_PROB = 'Problemas';
 
 const COLS = [
   ['numero', 'Nº'], ['status', 'Status'], ['descricao', 'Descrição'], ['departamento', 'Departamento'],
@@ -25,8 +29,18 @@ const COLS = [
   ['fotos', 'Fotos (IDs no Drive)'], ['nota', 'Nota fiscal (IDs no Drive)'], ['id', 'ID interno']
 ];
 const KEYS = COLS.map(c => c[0]);
+const PCOLS = [
+  ['numero', 'Nº'], ['situacao', 'Situação'], ['urgencia', 'Urgência'], ['descricao', 'O que aconteceu'],
+  ['onde', 'Onde'], ['departamento', 'Ministério'], ['criadoPor', 'Avisado por'], ['criadoEm', 'Avisado em'],
+  ['resolucao', 'O que foi feito'], ['resolvidoEm', 'Resolvido em'], ['atualizadoPor', 'Atualizado por'],
+  ['atualizadoEm', 'Atualizado em'], ['pasta', 'Pasta das fotos'], ['fotos', 'Fotos (IDs no Drive)'],
+  ['fotosResolucao', 'Fotos da solução (IDs no Drive)'], ['id', 'ID interno']
+];
+const PKEYS = PCOLS.map(c => c[0]);
+const SITUACOES = ['Aberto', 'Em andamento', 'Resolvido'];
+const URGENCIAS = ['Pode esperar', 'Precisa de atenção', 'Urgente'];
 const BOOL = ['fixadaParede', 'assegurar', 'lancado'];
-const LISTS = ['fotos', 'nota'];
+const LISTS = ['fotos', 'nota', 'fotosResolucao'];
 const NUMS = ['numero', 'quantidade', 'valorAquisicao', 'valorMercado', 'valorUnitario'];
 
 function doGet() {
@@ -36,8 +50,9 @@ function doGet() {
 function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
-    if (req.codigo !== CODIGO_ACESSO) return out({ ok: false, erro: 'Código de acesso incorreto.' });
-    const acoes = { listar, foto, salvar, lancado, excluir, apagarFoto };
+    req.chefe = req.codigo === CODIGO_CHEFE;
+    if (req.codigo !== CODIGO_ACESSO && !req.chefe) return out({ ok: false, erro: 'Código de acesso incorreto.' });
+    const acoes = { listar, foto, salvar, lancado, excluir, apagarFoto, salvarProblema, atualizarProblema, excluirProblema };
     const f = acoes[req.acao];
     if (!f) return out({ ok: false, erro: 'Ação desconhecida.' });
     return out(Object.assign({ ok: true }, f(req)));
@@ -66,15 +81,31 @@ function aba() {
   return sh;
 }
 
-function linhas(sh) {
-  const n = sh.getLastRow() - 1;
-  if (n < 1) return [];
-  return sh.getRange(2, 1, n, KEYS.length).getValues();
+function abaProblemas() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(ABA_PROB);
+  if (!sh) {
+    sh = ss.insertSheet(ABA_PROB);
+    sh.getRange(1, 1, 1, PCOLS.length).setValues([PCOLS.map(c => c[1])]).setFontWeight('bold').setBackground('#d93b3b').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, sh.getMaxRows(), PKEYS.length).setNumberFormat('@');
+    sh.getRange(1, PKEYS.indexOf('numero') + 1, sh.getMaxRows()).setNumberFormat('0');
+    sh.setColumnWidth(PKEYS.indexOf('descricao') + 1, 320);
+    sh.setColumnWidth(PKEYS.indexOf('resolucao') + 1, 280);
+  }
+  return sh;
 }
 
-function paraObjeto(row) {
+function linhas(sh, keys) {
+  keys = keys || KEYS;
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, keys.length).getValues();
+}
+
+function paraObjeto(row, keys) {
   const o = {};
-  KEYS.forEach((k, i) => {
+  (keys || KEYS).forEach((k, i) => {
     let v = row[i];
     if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), k === 'dataAquisicao' ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm:ss");
     if (BOOL.indexOf(k) >= 0) v = v === 'Sim' || v === true;
@@ -86,8 +117,8 @@ function paraObjeto(row) {
   return o;
 }
 
-function paraLinha(o) {
-  return KEYS.map(k => {
+function paraLinha(o, keys) {
+  return (keys || KEYS).map(k => {
     const v = o[k];
     if (BOOL.indexOf(k) >= 0) return v ? 'Sim' : 'Não';
     if (LISTS.indexOf(k) >= 0) return (v || []).join(',');
@@ -96,8 +127,8 @@ function paraLinha(o) {
   });
 }
 
-function acharLinha(sh, id) {
-  const ids = sh.getRange(2, KEYS.indexOf('id') + 1, Math.max(sh.getLastRow() - 1, 1), 1).getValues();
+function acharLinha(sh, id, keys) {
+  const ids = sh.getRange(2, (keys || KEYS).indexOf('id') + 1, Math.max(sh.getLastRow() - 1, 1), 1).getValues();
   for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) return i + 2;
   return -1;
 }
@@ -113,13 +144,112 @@ function pastaRaiz() {
   return f;
 }
 
+function pastaProblemas() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('pastaProb');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  const f = DriveApp.createFolder(NOME_PASTA_PROB);
+  f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  p.setProperty('pastaProb', f.getId());
+  return f;
+}
+
 function nomePasta(o) {
   return ('Nº ' + o.numero + ' - ' + String(o.descricao || '')).slice(0, 90).replace(/[\\/]/g, '-');
 }
 
+function moverPara(ids, pasta) {
+  (ids || []).forEach(id => { try { DriveApp.getFileById(id).moveTo(pasta); } catch (e) {} });
+}
+
+function agora() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
+}
+
 /* ---------- ações ---------- */
-function listar() {
-  return { itens: linhas(aba()).map(paraObjeto).filter(o => o.id) };
+function listar(req) {
+  return {
+    itens: linhas(aba()).map(r => paraObjeto(r)).filter(o => o.id),
+    problemas: linhas(abaProblemas(), PKEYS).map(r => paraObjeto(r, PKEYS)).filter(o => o.id),
+    chefe: !!req.chefe
+  };
+}
+
+/* ---------- problemas ---------- */
+function salvarProblema(req) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = abaProblemas();
+    const p = req.problema || {};
+    const o = {
+      descricao: String(p.descricao || '').trim(),
+      onde: String(p.onde || '').trim(),
+      departamento: String(p.departamento || '').trim(),
+      urgencia: URGENCIAS.indexOf(p.urgencia) >= 0 ? p.urgencia : URGENCIAS[1],
+      fotos: [].concat(p.fotos || []),
+      fotosResolucao: [],
+      situacao: 'Aberto',
+      criadoPor: String(p.criadoPor || ''),
+      id: Utilities.getUuid()
+    };
+    if (!o.descricao || !o.onde || !o.departamento) throw new Error('Preencha o que aconteceu, onde e o ministério.');
+    const nums = linhas(sh, PKEYS).map(r => Number(r[PKEYS.indexOf('numero')]) || 0);
+    o.numero = (nums.length ? Math.max.apply(null, nums) : 0) + 1;
+    o.criadoEm = o.atualizadoEm = agora();
+    const pasta = pastaProblemas().createFolder(nomePasta(o));
+    o.pasta = pasta.getUrl();
+    moverPara(o.fotos, pasta);
+    sh.appendRow(paraLinha(o, PKEYS));
+    return { problema: o };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function atualizarProblema(req) {
+  if (!req.chefe) throw new Error('Só o Diretor de Patrimônio pode mudar a situação.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = abaProblemas();
+    const linha = acharLinha(sh, req.id, PKEYS);
+    if (linha < 0) throw new Error('Problema não encontrado.');
+    const o = paraObjeto(sh.getRange(linha, 1, 1, PKEYS.length).getValues()[0], PKEYS);
+    if (SITUACOES.indexOf(req.situacao) < 0) throw new Error('Situação inválida.');
+    const antes = o.fotosResolucao || [];
+    o.situacao = req.situacao;
+    o.resolucao = String(req.resolucao || '').trim();
+    o.fotosResolucao = [].concat(req.fotosResolucao || []);
+    o.resolvidoEm = o.situacao === 'Resolvido' ? (o.resolvidoEm || agora()) : '';
+    o.atualizadoPor = String(req.nome || '');
+    o.atualizadoEm = agora();
+    let pasta = null;
+    try { pasta = DriveApp.getFolderById(String(o.pasta).split('/').pop()); } catch (e) {}
+    if (pasta) moverPara(o.fotosResolucao.filter(id => antes.indexOf(id) < 0), pasta);
+    antes.filter(id => o.fotosResolucao.indexOf(id) < 0).forEach(id => { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
+    sh.getRange(linha, 1, 1, PKEYS.length).setValues([paraLinha(o, PKEYS)]);
+    return { problema: o };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function excluirProblema(req) {
+  if (!req.chefe) throw new Error('Só o Diretor de Patrimônio pode excluir problemas.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = abaProblemas();
+    const linha = acharLinha(sh, req.id, PKEYS);
+    if (linha < 0) return {};
+    const o = paraObjeto(sh.getRange(linha, 1, 1, PKEYS.length).getValues()[0], PKEYS);
+    if (o.pasta) { try { DriveApp.getFolderById(o.pasta.split('/').pop()).setTrashed(true); } catch (e) {} }
+    sh.deleteRow(linha);
+    return {};
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function foto(req) {
