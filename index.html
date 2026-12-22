@@ -23,6 +23,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",
 header{background:var(--blue);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 0}
 header .in{max-width:760px;margin:auto}
 header h1{margin:0;font-size:24px;line-height:1.1;font-weight:800}
+#sair{float:right;margin:-6px 0 0 10px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.55);border-radius:10px;background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
 header p{margin:2px 0 10px;font-size:14px;opacity:.85}
 nav{display:flex;gap:4px}
 nav button{flex:1;background:transparent;border:0;color:#fff;opacity:.75;font:inherit;font-weight:700;padding:12px 8px;border-bottom:3px solid transparent;cursor:pointer;min-height:44px}
@@ -130,6 +131,7 @@ window.__inst=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault()
 </head>
 <body>
 <header><div class="in">
+  <button id="sair" class="hide">Sair</button>
   <h1>Inventário da igreja</h1>
   <p>Igreja Adventista do Sudoeste · cadastro de patrimônio por departamento</p>
   <nav id="nav"><button id="tNovo" class="on">Novo item</button><button id="tLista">Itens</button><button id="tProb">Problemas</button></nav>
@@ -420,7 +422,7 @@ function abrirProb(id){const p=probs.find(x=>x.id===id);S.rd={situacao:p?.situac
 
 function render(){
   const ok=API&&codigo;
-  $("nav").classList.toggle("hide",!ok);
+  $("nav").classList.toggle("hide",!ok);$("sair").classList.toggle("hide",!ok);
   const tab=S.view==="item"?"lista":S.view.startsWith("prob")?"prob":S.view;
   for(const[id,v]of[["tNovo","novo"],["tLista","lista"],["tProb","prob"]])$(id).classList.toggle("on",tab===v);
   $("tLista").textContent=`Itens${items.length?` (${items.length})`:""}`;
@@ -462,7 +464,7 @@ document.addEventListener("click",async e=>{
   if(id==="pEnviar"){salvarProb();return}
   if(id==="rSave"){salvarSit();return}
   if(id==="galProb"||id==="galRes"){e.preventDefault();$(id==="galProb"?"fProbGal":"fResGal").click();return}
-  if(id==="pDel"){const p=probs.find(x=>x.id===S.openId);dlgModo="prob";$("dlgT").textContent="Excluir este aviso?";$("dlgP").textContent=`Nº ${p.numero} · ${p.descricao}. A linha sai da planilha e as fotos vão para a lixeira do Drive. Para problemas resolvidos, prefira marcar "Resolvido".`;$("dlg").showModal();return}
+  if(id==="pDel"){const p=probs.find(x=>x.id===S.openId);dlgModo="prob";$("dlgY").textContent="Excluir";$("dlgT").textContent="Excluir este aviso?";$("dlgP").textContent=`Nº ${p.numero} · ${p.descricao}. A linha sai da planilha e as fotos vão para a lixeira do Drive. Para problemas resolvidos, prefira marcar "Resolvido".`;$("dlg").showModal();return}
   if(t.dataset.cp){try{await navigator.clipboard.writeText(t.dataset.cp);t.textContent="Copiado";setTimeout(()=>t.textContent="Copiar",1500)}catch(_){toast("Não foi possível copiar")}return}
   if(id==="galFoto"||id==="galNota"){e.preventDefault();$(id==="galFoto"?"fGal":"fNotaGal").click();return}
   if(id==="cancelEd"){e.preventDefault();S.editId=null;S.step=1;S.draft={...BLANK(),departamento:ls("inv.dep")||""};keep();render();return}
@@ -474,7 +476,11 @@ document.addEventListener("click",async e=>{
   if(id==="edit"){const i=items.find(x=>x.id===S.openId);const d=BLANK();for(const k in d)if(i[k]!=null)d[k]=i[k];
     d.fotos=(i.fotos||[]).map(id=>({id}));d.nota=(i.nota||[]).map(id=>({id}));d.quantidade=String(i.quantidade??1);d.valorAquisicao=brl(i.valorAquisicao);d.valorMercado=brl(i.valorMercado);d.dataAquisicao=String(i.dataAquisicao||"").slice(0,10);
     go("novo",{draft:d,editId:i.id,step:3});return}
-  if(id==="del"){const i=items.find(x=>x.id===S.openId);dlgModo="item";$("dlgT").textContent="Excluir item?";$("dlgP").textContent=`Nº ${i.numero} · ${i.descricao}. A linha sai da planilha e a pasta de fotos vai para a lixeira do Drive.`;$("dlg").showModal();return}
+  if(id==="del"){const i=items.find(x=>x.id===S.openId);dlgModo="item";$("dlgY").textContent="Excluir";$("dlgT").textContent="Excluir item?";$("dlgP").textContent=`Nº ${i.numero} · ${i.descricao}. A linha sai da planilha e a pasta de fotos vai para a lixeira do Drive.`;$("dlg").showModal();return}
+  if(id==="sair"){if(uploading||saving){toast("Aguarde terminar o envio");return}
+    dlgModo="sair";$("dlgY").textContent="Sair";$("dlgT").textContent="Sair do app?";$("dlgP").textContent=`Você entrou como ${nome||"líder"}${chefe?" (Diretor de Patrimônio)":""}. Para voltar, vai precisar digitar o código de acesso. O que já foi enviado continua salvo.`;$("dlg").showModal();return}
+  if(id==="dlgY"&&dlgModo==="sair"){if(S.view==="novo"&&S.step===3)readForm();keep();
+    ["inv.codigo","inv.chefe","inv.itens","inv.probs","inv.fd"].forEach(k=>ls(k,null));location.reload();return} // recarregar descarta respostas em andamento
   if(id==="dlgN"){$("dlg").close();return}
   if(id==="dlgY"&&dlgModo==="prob"){$("dlg").close();try{await api("excluirProblema",{id:S.openId});probs=probs.filter(x=>x.id!==S.openId);ls("inv.probs",JSON.stringify(probs));toast("Aviso excluído");go("prob")}catch(err){toast("Não foi possível excluir: "+err.message)}return}
   if(id==="dlgY"){$("dlg").close();const i=items.find(x=>x.id===S.openId);try{await api("excluir",{id:i.id});items=items.filter(x=>x.id!==i.id);ls("inv.itens",JSON.stringify(items));toast("Item excluído");go("lista")}catch(err){toast("Não foi possível excluir: "+err.message)}return}
